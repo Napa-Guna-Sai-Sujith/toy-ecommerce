@@ -55,6 +55,14 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const completeOAuthLogin = async (token) => {
+    localStorage.setItem('wondertoy_token', token);
+    const data = await apiRequest('/auth/me');
+    localStorage.setItem('wondertoy_user', JSON.stringify(data.user));
+    setUser(data.user);
+    return data.user;
+  };
+
   const logout = async () => {
     try {
       await apiRequest('/auth/logout', { method: 'POST' });
@@ -67,7 +75,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, completeOAuthLogin }}>
       {children}
     </AuthContext.Provider>
   );

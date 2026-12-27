@@ -73,11 +73,18 @@ router.post('/login', async (req, res, next) => {
     if (!userRow) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
+    if (!userRow.password_hash) {
+      return res.status(401).json({
+        error: 'This account uses Google Sign-In. Please click "Continue with Google".',
+      });
+    }
 
     const match = await bcrypt.compare(password, userRow.password_hash);
     if (!match) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
+
+    await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [userRow.id]);
 
     const user = {
       id: userRow.id,
@@ -100,13 +107,185 @@ router.post('/logout', (_req, res) => {
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const { rows } = await query(
-      'SELECT id, name, email, role, phone, created_at FROM users WHERE id = $1',
+      `SELECT id, name, email, role, phone, auth_provider, avatar_url, email_verified, created_at
+       FROM users WHERE id = $1`,
       [req.user.id]
     );
     if (!rows[0]) {
       return res.status(404).json({ error: 'User not found' });
     }
     return res.json({ user: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Shared helper to store/update Google OAuth 2.0 verified user in Neon PostgreSQL
+async function upsertGoogleUser({ googleId, email, name, avatarUrl, emailVerified }) {
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const { rows: existing } = await query(
+    `SELECT id, name, email, role, phone, auth_provider, avatar_url, email_verified
+     FROM users WHERE google_id = $1 OR email = $2`,
+    [googleId, normalizedEmail]
+  );
+
+  if (existing[0]) {
+    const { rows: updated } = await query(
+      `UPDATE users
+       SET google_id = COALESCE(google_id, $1),
+           auth_provider = CASE WHEN password_hash IS NULL THEN 'google' ELSE auth_provider END,
+           avatar_url = COALESCE($2, avatar_url),
+           email_verified = ($3 OR email_verified),
+           last_login_at = NOW()
+       WHERE id = $4
+       RETURNING id, name, email, role, phone, auth_provider, avatar_url, email_verified`,
+      [googleId, avatarUrl || null, Boolean(emailVerified), existing[0].id]
+    );
+    return updated[0];
+  }
+
+  const { rows: inserted } = await query(
+    `INSERT INTO users (name, email, google_id, auth_provider, avatar_url, email_verified, role, last_login_at)
+     VALUES ($1, $2, $3, 'google', $4, $5, 'customer', NOW())
+     RETURNING id, name, email, role, phone, auth_provider, avatar_url, email_verified`,
+    [name || normalizedEmail.split('@')[0], normalizedEmail, googleId, avatarUrl || null, Boolean(emailVerified)]
+  );
+  return inserted[0];
+}
+
+function getClientBaseUrl() {
+  return (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
+}
+
+// Google OAuth 2.0 Method 1: Authorization Code Redirect Flow
+router.get('/google', (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const callbackUrl =
+    process.env.GOOGLE_CALLBACK_URL || `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
+  const redirect = typeof req.query.redirect === 'string' ? req.query.redirect : '/';
+
+  if (!clientId || !process.env.GOOGLE_CLIENT_SECRET) {
+    const clientUrl = getClientBaseUrl();
+    return res.redirect(
+      `${clientUrl}/auth?error=${encodeURIComponent(
+        'Google OAuth 2.0 is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to server/.env.'
+      )}`
+    );
+  }
+
+  const state = Buffer.from(JSON.stringify({ redirect })).toString('base64url');
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: callbackUrl,
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'offline',
+    prompt: 'select_account',
+    state,
+  });
+
+  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+router.get('/google/callback', async (req, res) => {
+  const clientUrl = getClientBaseUrl();
+  const { code, error: oauthError, state } = req.query;
+
+  let redirectPath = '/';
+  if (typeof state === 'string') {
+    try {
+      const parsedState = JSON.parse(Buffer.from(state, 'base64url').toString('utf8'));
+      if (parsedState.redirect) redirectPath = parsedState.redirect;
+    } catch {
+      // ignore malformed state
+    }
+  }
+
+  if (oauthError || !code) {
+    return res.redirect(
+      `${clientUrl}/auth?error=${encodeURIComponent(String(oauthError || 'Google sign-in cancelled'))}`
+    );
+  }
+
+  try {
+    const callbackUrl =
+      process.env.GOOGLE_CALLBACK_URL || `${req.protocol}://${req.get('host')}/api/auth/google/callback`;
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: process.env.GOOGLE_CLIENT_ID,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: callbackUrl,
+        grant_type: 'authorization_code',
+      }),
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || 'Failed to exchange Google OAuth code');
+    }
+
+    const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const profile = await profileRes.json();
+    if (!profileRes.ok || !profile.sub || !profile.email) {
+      throw new Error('Failed to fetch verified Google profile');
+    }
+
+    const user = await upsertGoogleUser({
+      googleId: profile.sub,
+      email: profile.email,
+      name: profile.name,
+      avatarUrl: profile.picture,
+      emailVerified: profile.email_verified,
+    });
+
+    const jwtToken = signToken(user);
+    return res.redirect(
+      `${clientUrl}/auth?token=${encodeURIComponent(jwtToken)}&redirect=${encodeURIComponent(redirectPath)}`
+    );
+  } catch (err) {
+    console.error('Google OAuth callback error:', err);
+    return res.redirect(
+      `${clientUrl}/auth?error=${encodeURIComponent(err.message || 'Google sign-in failed')}`
+    );
+  }
+});
+
+// Google OAuth 2.0 Method 2: ID Token Verification (for Google One Tap / GIS credential)
+router.post('/google/token', async (req, res, next) => {
+  try {
+    const idToken = req.body?.idToken || req.body?.credential;
+    if (!idToken) {
+      return res.status(400).json({ error: 'Missing Google ID token' });
+    }
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(503).json({ error: 'GOOGLE_CLIENT_ID is not configured on the server' });
+    }
+
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+    );
+    const payload = await verifyRes.json();
+    if (!verifyRes.ok || payload.aud !== clientId) {
+      return res.status(401).json({ error: 'Invalid Google ID token' });
+    }
+
+    const user = await upsertGoogleUser({
+      googleId: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      avatarUrl: payload.picture,
+      emailVerified: payload.email_verified === 'true' || payload.email_verified === true,
+    });
+
+    const token = signToken(user);
+    return res.json({ user, token });
   } catch (err) {
     return next(err);
   }
