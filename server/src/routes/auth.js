@@ -2,11 +2,20 @@ import crypto from 'crypto';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import jwt from 'jsonwebtoken';
 import { query } from '../db.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 import { isSmtpConfigured, sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer.js';
 
 const router = express.Router();
+
+function getJwtSecret() {
+  return process.env.JWT_SECRET || 'wondertoy_dev_jwt_secret_2026_change_in_prod';
+}
+
+function signPollToken(email) {
+  return jwt.sign({ purpose: 'verify-poll', email }, getJwtSecret(), { expiresIn: '30m' });
+}
 
 const ADMIN_EMAILS = new Set(['admin@wondertoy.in', 'napagunasaisujith@gmail.com']);
 
@@ -75,6 +84,7 @@ router.post('/signup', async (req, res, next) => {
 
     return res.status(201).json({
       needsVerification: true,
+      pollToken: signPollToken(email),
       user: rows[0],
       message: smtpReady
         ? 'Account created! Please check your email and click the verification link to log in.'
@@ -168,11 +178,49 @@ router.post('/resend-verification', async (req, res, next) => {
     }
 
     return res.json({
+      pollToken: signPollToken(email),
       message: smtpReady
         ? 'Verification link sent! Please check your email.'
         : 'SMTP is not configured yet—use the verification link below.',
       ...(smtpReady ? {} : { previewUrl: verifyUrl }),
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/verification-status', async (req, res, next) => {
+  try {
+    const pollToken = String(req.query.pollToken || '').trim();
+    if (!pollToken) {
+      return res.status(400).json({ error: 'Missing pollToken' });
+    }
+    let payload;
+    try {
+      payload = jwt.verify(pollToken, getJwtSecret());
+    } catch {
+      return res.status(401).json({ error: 'Expired poll token' });
+    }
+    if (payload.purpose !== 'verify-poll' || !payload.email) {
+      return res.status(401).json({ error: 'Invalid poll token' });
+    }
+
+    const { rows } = await query(
+      'SELECT id, name, email, role, phone, email_verified FROM users WHERE email = $1',
+      [payload.email]
+    );
+    if (!rows[0] || !rows[0].email_verified) {
+      return res.json({ verified: false });
+    }
+
+    const user = {
+      id: rows[0].id,
+      name: rows[0].name,
+      email: rows[0].email,
+      role: rows[0].role,
+      phone: rows[0].phone,
+    };
+    return res.json({ verified: true, user, token: signToken(user) });
   } catch (err) {
     return next(err);
   }

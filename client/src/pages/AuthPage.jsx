@@ -22,6 +22,7 @@ export default function AuthPage() {
 
   // Email verification & Reset password state
   const [needsVerifyEmail, setNeedsVerifyEmail] = useState('');
+  const [pollToken, setPollToken] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -83,6 +84,28 @@ export default function AuthPage() {
     }
   }, [searchParams]);
 
+  // Automatically log in & enter website as soon as user clicks email verification link
+  useEffect(() => {
+    if (!pollToken) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiRequest(
+          `/auth/verification-status?pollToken=${encodeURIComponent(pollToken)}`
+        );
+        if (res.verified && res.token) {
+          clearInterval(timer);
+          const u = await completeOAuthLogin(res.token);
+          navigate(redirectTo !== '/' ? redirectTo : u.role === 'admin' ? '/admin' : '/', {
+            replace: true,
+          });
+        }
+      } catch {
+        // ignore transient polling error
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [pollToken]);
+
   const handleResendVerification = async () => {
     if (!needsVerifyEmail) return;
     setError('');
@@ -95,6 +118,7 @@ export default function AuthPage() {
         body: JSON.stringify({ email: needsVerifyEmail }),
       });
       setMessage(res.message);
+      if (res.pollToken) setPollToken(res.pollToken);
       if (res.previewUrl) setPreviewUrl(res.previewUrl);
     } catch (err) {
       setError(err.message);
@@ -122,6 +146,7 @@ export default function AuthPage() {
         });
         setMessage(res.message);
         setNeedsVerifyEmail(email);
+        if (res.pollToken) setPollToken(res.pollToken);
         if (res.previewUrl) setPreviewUrl(res.previewUrl);
       } else if (mode === 'reset') {
         if (!resetToken) {
