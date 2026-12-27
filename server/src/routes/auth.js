@@ -19,7 +19,11 @@ function signPollToken(email) {
 
 const ADMIN_EMAILS = new Set(['admin@wondertoy.in', 'napagunasaisujith@gmail.com']);
 
-function getClientBaseUrl() {
+function getClientBaseUrl(req) {
+  const origin = req?.headers?.origin;
+  if (origin && /^https?:\/\//i.test(origin)) {
+    return origin.replace(/\/+$/, '');
+  }
   return (process.env.CLIENT_URL || 'http://localhost:5173')
     .split(',')[0]
     .trim()
@@ -74,7 +78,7 @@ router.post('/signup', async (req, res, next) => {
       [name, email, passwordHash, role, phone || null, verificationToken, expiresAt]
     );
 
-    const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const verifyUrl = `${getClientBaseUrl(req)}/auth?verify=${encodeURIComponent(verificationToken)}`;
     const smtpReady = isSmtpConfigured();
     if (smtpReady) {
       sendVerificationEmail(email, name, verifyUrl).catch((err) =>
@@ -169,7 +173,7 @@ router.post('/resend-verification', async (req, res, next) => {
       [verificationToken, expiresAt, rows[0].id]
     );
 
-    const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const verifyUrl = `${getClientBaseUrl(req)}/auth?verify=${encodeURIComponent(verificationToken)}`;
     const smtpReady = isSmtpConfigured();
     if (smtpReady) {
       sendVerificationEmail(email, rows[0].name, verifyUrl).catch((err) =>
@@ -332,7 +336,7 @@ router.get('/google', (req, res) => {
   const redirect = typeof req.query.redirect === 'string' ? req.query.redirect : '/';
 
   if (!clientId || !process.env.GOOGLE_CLIENT_SECRET) {
-    const clientUrl = getClientBaseUrl();
+    const clientUrl = getClientBaseUrl(req);
     return res.redirect(
       `${clientUrl}/auth?error=${encodeURIComponent(
         'Google OAuth 2.0 is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to server/.env.'
@@ -355,7 +359,7 @@ router.get('/google', (req, res) => {
 });
 
 router.get('/google/callback', async (req, res) => {
-  const clientUrl = getClientBaseUrl();
+  const clientUrl = getClientBaseUrl(req);
   const { code, error: oauthError, state } = req.query;
 
   let redirectPath = '/';
@@ -481,7 +485,7 @@ router.post('/forgot-password', async (req, res, next) => {
       [resetToken, expiresAt, rows[0].id]
     );
 
-    const resetUrl = `${getClientBaseUrl()}/auth?reset=${encodeURIComponent(resetToken)}`;
+    const resetUrl = `${getClientBaseUrl(req)}/auth?reset=${encodeURIComponent(resetToken)}`;
     const smtpReady = isSmtpConfigured();
     if (smtpReady) {
       sendPasswordResetEmail(email, rows[0].name, resetUrl).catch((err) =>
