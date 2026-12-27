@@ -161,13 +161,14 @@ export default function AuthPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold dark:bg-slate-800">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold dark:bg-slate-800">
           <button
             onClick={() => {
               setMode('login');
               setError('');
               setMessage('');
               setPreviewUrl('');
+              setResetToken('');
             }}
             className={`rounded-xl py-2.5 ${
               mode === 'login' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
@@ -181,26 +182,13 @@ export default function AuthPage() {
               setError('');
               setMessage('');
               setPreviewUrl('');
+              setResetToken('');
             }}
             className={`rounded-xl py-2.5 ${
               mode === 'signup' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
             }`}
           >
             Sign Up
-          </button>
-          <button
-            onClick={() => {
-              setMode('reset');
-              setError('');
-              setMessage('');
-              setPreviewUrl('');
-              setResetToken('');
-            }}
-            className={`rounded-xl py-2.5 ${
-              mode === 'reset' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            Forgot Pass
           </button>
         </div>
 
@@ -279,7 +267,24 @@ export default function AuthPage() {
 
           {(mode === 'login' || mode === 'signup') && (
             <div>
-              <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Password</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Password</label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('reset');
+                      setError('');
+                      setMessage('');
+                      setPreviewUrl('');
+                      setResetToken('');
+                    }}
+                    className="text-xs font-extrabold text-orange-600 hover:underline dark:text-orange-400"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <input
                 required
                 type="password"
