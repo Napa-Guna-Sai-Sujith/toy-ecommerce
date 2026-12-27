@@ -8,6 +8,66 @@ import { ErrorBanner } from '../components/States';
 const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 const API_BASE = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
+function getPasswordStrength(value) {
+  const v = value || '';
+  const hasMin6 = v.length >= 6;
+  const hasMin8 = v.length >= 8;
+  const hasUpperLower = /[a-z]/.test(v) && /[A-Z]/.test(v);
+  const hasNumberOrSymbol = /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(v);
+
+  let score = 0;
+  if (hasMin6) score += 1;
+  if (hasMin8) score += 1;
+  if (hasUpperLower) score += 1;
+  if (hasNumberOrSymbol) score += 1;
+
+  let label = 'Weak';
+  let barClass = 'bg-rose-500';
+  let textClass = 'text-rose-600 dark:text-rose-400';
+  let width = 'w-1/3';
+
+  if (score >= 4) {
+    label = 'Strong';
+    barClass = 'bg-emerald-500';
+    textClass = 'text-emerald-600 dark:text-emerald-400';
+    width = 'w-full';
+  } else if (score >= 2 && hasMin6) {
+    label = 'Medium';
+    barClass = 'bg-amber-500';
+    textClass = 'text-amber-600 dark:text-amber-400';
+    width = 'w-2/3';
+  }
+
+  return { label, barClass, textClass, width, hasMin6, hasUpperLower, hasNumberOrSymbol };
+}
+
+function PasswordStrengthMeter({ value }) {
+  if (!value) return null;
+  const s = getPasswordStrength(value);
+  return (
+    <div className="mt-2 space-y-1.5">
+      <div className="flex items-center justify-between text-[11px] font-extrabold">
+        <span className="text-slate-500 dark:text-slate-400">Password strength</span>
+        <span className={s.textClass}>{s.label}</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+        <div className={`h-full rounded-full transition-all duration-300 ${s.barClass} ${s.width}`} />
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold">
+        <span className={s.hasMin6 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+          {s.hasMin6 ? '✓' : '•'} Min 6 chars
+        </span>
+        <span className={s.hasUpperLower ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+          {s.hasUpperLower ? '✓' : '•'} Upper &amp; lowercase
+        </span>
+        <span className={s.hasNumberOrSymbol ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+          {s.hasNumberOrSymbol ? '✓' : '•'} Number / symbol
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function AuthPage() {
   const { login, signup, completeOAuthLogin } = useAuth();
   const navigate = useNavigate();
@@ -215,6 +275,7 @@ export default function AuthPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              {mode === 'signup' && <PasswordStrengthMeter value={password} />}
             </div>
           )}
 
@@ -249,6 +310,7 @@ export default function AuthPage() {
                     {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                <PasswordStrengthMeter value={newPassword} />
               </div>
             </>
           )}
