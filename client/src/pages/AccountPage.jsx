@@ -28,6 +28,8 @@ export default function AccountPage() {
   const [error, setError] = useState('');
 
   const [showAddrForm, setShowAddrForm] = useState(false);
+  const [labelType, setLabelType] = useState('Home');
+  const [customLabel, setCustomLabel] = useState('');
   const [locating, setLocating] = useState(false);
   const [addrForm, setAddrForm] = useState({
     label: 'Home',
@@ -107,11 +109,14 @@ export default function AccountPage() {
   const handleAddAddress = async (e) => {
     e.preventDefault();
     try {
+      const finalLabel = labelType === 'Other' ? customLabel.trim() || 'Other' : labelType;
       await apiRequest('/account/addresses', {
         method: 'POST',
-        body: JSON.stringify(addrForm),
+        body: JSON.stringify({ ...addrForm, label: finalLabel }),
       });
       setShowAddrForm(false);
+      setLabelType('Home');
+      setCustomLabel('');
       setAddrForm({
         label: 'Home',
         full_name: '',
@@ -273,13 +278,38 @@ export default function AccountPage() {
                   {locating ? 'Detecting...' : 'Use Live Location'}
                 </button>
               </div>
-              <input
-                required
-                placeholder="Label (Home, Office)"
-                value={addrForm.label}
-                onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Label:</span>
+                {['Home', 'Work', 'Other'].map((lbl) => (
+                  <button
+                    type="button"
+                    key={lbl}
+                    onClick={() => {
+                      setLabelType(lbl);
+                      setAddrForm({ ...addrForm, label: lbl === 'Other' ? customLabel || 'Other' : lbl });
+                    }}
+                    className={`rounded-lg px-3 py-1 text-xs font-extrabold ${
+                      labelType === lbl
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                {labelType === 'Other' && (
+                  <input
+                    required
+                    placeholder="Enter name (e.g. Grandma's)"
+                    value={customLabel}
+                    onChange={(e) => {
+                      setCustomLabel(e.target.value);
+                      setAddrForm({ ...addrForm, label: e.target.value });
+                    }}
+                    className="rounded-lg border border-orange-300 px-2.5 py-1 text-xs font-semibold outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                )}
+              </div>
               <input
                 required
                 placeholder="Full Name"

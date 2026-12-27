@@ -34,6 +34,8 @@ export default function CheckoutPage() {
     longitude: null,
   });
   const [saveAddressToAccount, setSaveAddressToAccount] = useState(true);
+  const [labelType, setLabelType] = useState('Home');
+  const [customLabel, setCustomLabel] = useState('');
   const [locating, setLocating] = useState(false);
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
@@ -135,10 +137,13 @@ export default function CheckoutPage() {
     );
     if (alreadyExists) return;
 
+    const finalLabel =
+      labelType === 'Other' ? customLabel.trim() || 'Other' : labelType;
+
     await apiRequest('/account/addresses', {
       method: 'POST',
       body: JSON.stringify({
-        label: address.label || 'Home',
+        label: finalLabel,
         full_name: address.full_name,
         phone: address.phone,
         line1: address.line1,
@@ -395,15 +400,21 @@ export default function CheckoutPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sm:col-span-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Save as:</span>
                   {['Home', 'Work', 'Other'].map((lbl) => (
                     <button
                       type="button"
                       key={lbl}
-                      onClick={() => setAddress({ ...address, label: lbl })}
+                      onClick={() => {
+                        setLabelType(lbl);
+                        setAddress({
+                          ...address,
+                          label: lbl === 'Other' ? customLabel || 'Other' : lbl,
+                        });
+                      }}
                       className={`rounded-lg px-3 py-1 text-xs font-extrabold transition ${
-                        address.label === lbl
+                        labelType === lbl
                           ? 'bg-orange-500 text-white'
                           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                       }`}
@@ -411,6 +422,19 @@ export default function CheckoutPage() {
                       {lbl}
                     </button>
                   ))}
+                  {labelType === 'Other' && (
+                    <input
+                      type="text"
+                      required={saveAddressToAccount}
+                      value={customLabel}
+                      onChange={(e) => {
+                        setCustomLabel(e.target.value);
+                        setAddress({ ...address, label: e.target.value });
+                      }}
+                      placeholder="Enter name (e.g. Grandma's)"
+                      className="rounded-lg border border-orange-300 px-2.5 py-1 text-xs font-semibold outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    />
+                  )}
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
                   <input
