@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
-import { sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer.js';
+import { isSmtpConfigured, sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer.js';
 
 const router = express.Router();
 
@@ -66,15 +66,20 @@ router.post('/signup', async (req, res, next) => {
     );
 
     const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
-    const mailResult = await sendVerificationEmail(email, name, verifyUrl);
+    const smtpReady = isSmtpConfigured();
+    if (smtpReady) {
+      sendVerificationEmail(email, name, verifyUrl).catch((err) =>
+        console.error('Background verification email failed:', err)
+      );
+    }
 
     return res.status(201).json({
       needsVerification: true,
       user: rows[0],
-      message: mailResult.sent
+      message: smtpReady
         ? 'Account created! Please check your email and click the verification link to log in.'
         : 'Account created! SMTP is not configured yet—use the verification link below to verify your email.',
-      ...(mailResult.sent ? {} : { previewUrl: verifyUrl }),
+      ...(smtpReady ? {} : { previewUrl: verifyUrl }),
     });
   } catch (err) {
     return next(err);
@@ -155,13 +160,18 @@ router.post('/resend-verification', async (req, res, next) => {
     );
 
     const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
-    const mailResult = await sendVerificationEmail(email, rows[0].name, verifyUrl);
+    const smtpReady = isSmtpConfigured();
+    if (smtpReady) {
+      sendVerificationEmail(email, rows[0].name, verifyUrl).catch((err) =>
+        console.error('Background resend verification email failed:', err)
+      );
+    }
 
     return res.json({
-      message: mailResult.sent
+      message: smtpReady
         ? 'Verification link sent! Please check your email.'
         : 'SMTP is not configured yet—use the verification link below.',
-      ...(mailResult.sent ? {} : { previewUrl: verifyUrl }),
+      ...(smtpReady ? {} : { previewUrl: verifyUrl }),
     });
   } catch (err) {
     return next(err);
@@ -424,13 +434,18 @@ router.post('/forgot-password', async (req, res, next) => {
     );
 
     const resetUrl = `${getClientBaseUrl()}/auth?reset=${encodeURIComponent(resetToken)}`;
-    const mailResult = await sendPasswordResetEmail(email, rows[0].name, resetUrl);
+    const smtpReady = isSmtpConfigured();
+    if (smtpReady) {
+      sendPasswordResetEmail(email, rows[0].name, resetUrl).catch((err) =>
+        console.error('Background password reset email failed:', err)
+      );
+    }
 
     return res.json({
-      message: mailResult.sent
+      message: smtpReady
         ? 'Password reset link sent! Please check your email inbox.'
         : 'SMTP is not configured yet—use the reset link below to reset your password.',
-      ...(mailResult.sent ? {} : { previewUrl: resetUrl }),
+      ...(smtpReady ? {} : { previewUrl: resetUrl }),
     });
   } catch (err) {
     return next(err);

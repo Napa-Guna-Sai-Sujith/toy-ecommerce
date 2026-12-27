@@ -1,16 +1,29 @@
 import nodemailer from 'nodemailer';
 
+let cachedTransporter = null;
+
+export function isSmtpConfigured() {
+  return Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+}
+
 function getTransporter() {
+  if (cachedTransporter) return cachedTransporter;
   const user = process.env.SMTP_USER?.trim();
   const pass = process.env.SMTP_PASS?.trim();
   if (!user || !pass) return null;
 
-  return nodemailer.createTransport({
+  cachedTransporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
     port: Number(process.env.SMTP_PORT) || 587,
     secure: Number(process.env.SMTP_PORT) === 465,
+    pool: true,
+    maxConnections: 3,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
     auth: { user, pass },
   });
+  return cachedTransporter;
 }
 
 export async function sendMail({ to, subject, html, text }) {
