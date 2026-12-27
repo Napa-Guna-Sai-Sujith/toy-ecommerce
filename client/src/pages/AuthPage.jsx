@@ -236,8 +236,8 @@ export default function AuthPage() {
           </button>
         </form>
 
-        {/* Demo test logins helper */}
-        {mode === 'login' && (
+        {/* Google OAuth 2.0 on both Login and Sign Up */}
+        {(mode === 'login' || mode === 'signup') && (
           <div className="mt-5">
             <div className="relative my-4 flex items-center">
               <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
@@ -257,32 +257,6 @@ export default function AuthPage() {
               </svg>
               Continue with Google
             </a>
-
-            <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-xs dark:bg-amber-500/10">
-              <p className="font-extrabold text-amber-900 dark:text-amber-300">Quick Test Logins:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('parent@wondertoy.in');
-                    setPassword('Parent@123');
-                  }}
-                  className="rounded-lg bg-white px-2.5 py-1.5 font-bold text-slate-700 shadow-sm hover:bg-orange-100"
-                >
-                  Fill Customer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail('admin@wondertoy.in');
-                    setPassword('Admin@123');
-                  }}
-                  className="rounded-lg bg-white px-2.5 py-1.5 font-bold text-indigo-700 shadow-sm hover:bg-indigo-100"
-                >
-                  Fill Admin
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </div>
