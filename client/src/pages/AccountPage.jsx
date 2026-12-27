@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Heart, MapPin, Package, Plus, Trash2 } from 'lucide-react';
+import { Heart, LocateFixed, MapPin, Package, Plus, Star, Trash2 } from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
+import { fetchLiveLocationAddress } from '../lib/location';
 import { useAuth } from '../context/AuthContext';
 import ToyCard from '../components/ToyCard';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../components/States';
@@ -27,6 +28,7 @@ export default function AccountPage() {
   const [error, setError] = useState('');
 
   const [showAddrForm, setShowAddrForm] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [addrForm, setAddrForm] = useState({
     label: 'Home',
     full_name: '',
@@ -36,6 +38,8 @@ export default function AccountPage() {
     city: '',
     state: '',
     pincode: '',
+    latitude: null,
+    longitude: null,
     is_default: true,
   });
 
@@ -68,6 +72,37 @@ export default function AccountPage() {
   useEffect(() => {
     loadAccountData();
   }, [user?.id]);
+
+  const handleUseLiveLocation = async () => {
+    setError('');
+    setLocating(true);
+    try {
+      const loc = await fetchLiveLocationAddress();
+      setAddrForm((prev) => ({
+        ...prev,
+        line1: loc.line1 || prev.line1,
+        line2: loc.line2 || prev.line2,
+        city: loc.city || prev.city,
+        state: loc.state || prev.state,
+        pincode: loc.pincode || prev.pincode,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+      }));
+    } catch (err) {
+      setError(err.message || 'Could not detect live location');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleSetDefaultAddress = async (id) => {
+    try {
+      await apiRequest(`/account/addresses/${id}/default`, { method: 'PATCH' });
+      loadAccountData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
@@ -222,8 +257,22 @@ export default function AccountPage() {
           {showAddrForm && (
             <form
               onSubmit={handleAddAddress}
-              className="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2"
+              className="mb-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2"
             >
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+                <span className="text-sm font-extrabold text-slate-800 dark:text-white">
+                  New Delivery Address
+                </span>
+                <button
+                  type="button"
+                  onClick={handleUseLiveLocation}
+                  disabled={locating}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-50 px-3 py-1.5 text-xs font-extrabold text-cyan-700 hover:bg-cyan-100 disabled:opacity-60"
+                >
+                  <LocateFixed className={`h-3.5 w-3.5 ${locating ? 'animate-spin' : ''}`} />
+                  {locating ? 'Detecting...' : 'Use Live Location'}
+                </button>
+              </div>
               <input
                 required
                 placeholder="Label (Home, Office)"
@@ -289,17 +338,37 @@ export default function AccountPage() {
               {addresses.map((addr) => (
                 <div
                   key={addr.id}
-                  className="flex items-start justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                  className={`flex items-start justify-between rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-900 ${
+                    addr.is_default
+                      ? 'border-orange-400 dark:border-orange-500'
+                      : 'border-slate-200 dark:border-slate-800'
+                  }`}
                 >
                   <div className="text-sm">
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-extrabold text-orange-600">
-                      {addr.label}
-                    </span>
-                    <p className="mt-2 font-bold text-slate-900">{addr.full_name}</p>
-                    <p className="text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-extrabold text-orange-600">
+                        {addr.label}
+                      </span>
+                      {addr.is_default && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                          <Star className="h-3 w-3 fill-current" /> Default
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2 font-bold text-slate-900 dark:text-white">{addr.full_name}</p>
+                    <p className="text-slate-600 dark:text-slate-300">
                       {addr.line1}, {addr.city}, {addr.state} - {addr.pincode}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">Phone: {addr.phone}</p>
+                    {!addr.is_default && (
+                      <button
+                        type="button"
+                        onClick={() => handleSetDefaultAddress(addr.id)}
+                        className="mt-2 text-xs font-extrabold text-orange-600 hover:underline"
+                      >
+                        Set as Default
+                      </button>
+                    )}
                   </div>
                   <button
                     onClick={() => handleDeleteAddress(addr.id)}

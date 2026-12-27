@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CreditCard, Gift, Lock, MapPin, Truck } from 'lucide-react';
+import { CheckCircle2, CreditCard, Gift, LocateFixed, Lock, MapPin, Truck } from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
+import { fetchLiveLocationAddress } from '../lib/location';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { EmptyState, ErrorBanner } from '../components/States';
@@ -18,8 +19,10 @@ export default function CheckoutPage() {
   }, [authLoading, user, navigate]);
 
   const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [address, setAddress] = useState({
+    label: 'Home',
     full_name: user?.name || '',
     phone: user?.phone || '',
     line1: '',
@@ -27,7 +30,11 @@ export default function CheckoutPage() {
     city: '',
     state: '',
     pincode: '',
+    latitude: null,
+    longitude: null,
   });
+  const [saveAddressToAccount, setSaveAddressToAccount] = useState(true);
+  const [locating, setLocating] = useState(false);
   const [giftWrap, setGiftWrap] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
@@ -44,7 +51,9 @@ export default function CheckoutPage() {
           const list = res.addresses || [];
           setSavedAddresses(list);
           if (list[0]) {
+            setSelectedAddressId(list[0].id);
             setAddress({
+              label: list[0].label || 'Home',
               full_name: list[0].full_name,
               phone: list[0].phone,
               line1: list[0].line1,
@@ -52,6 +61,8 @@ export default function CheckoutPage() {
               city: list[0].city,
               state: list[0].state,
               pincode: list[0].pincode,
+              latitude: list[0].latitude ?? null,
+              longitude: list[0].longitude ?? null,
             });
           }
         })
@@ -92,6 +103,56 @@ export default function CheckoutPage() {
     );
   }
 
+  const handleUseLiveLocation = async () => {
+    setError('');
+    setLocating(true);
+    try {
+      const loc = await fetchLiveLocationAddress();
+      setSelectedAddressId(null);
+      setAddress((prev) => ({
+        ...prev,
+        line1: loc.line1 || prev.line1,
+        line2: loc.line2 || prev.line2,
+        city: loc.city || prev.city,
+        state: loc.state || prev.state,
+        pincode: loc.pincode || prev.pincode,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+      }));
+    } catch (err) {
+      setError(err.message || 'Could not fetch live location');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const persistAddressIfNeeded = async () => {
+    if (!user || !saveAddressToAccount) return;
+    const alreadyExists = savedAddresses.some(
+      (a) =>
+        a.line1.trim().toLowerCase() === address.line1.trim().toLowerCase() &&
+        a.pincode.trim() === address.pincode.trim()
+    );
+    if (alreadyExists) return;
+
+    await apiRequest('/account/addresses', {
+      method: 'POST',
+      body: JSON.stringify({
+        label: address.label || 'Home',
+        full_name: address.full_name,
+        phone: address.phone,
+        line1: address.line1,
+        line2: address.line2 || '',
+        city: address.city,
+        state: address.state,
+        pincode: address.pincode,
+        latitude: address.latitude ?? null,
+        longitude: address.longitude ?? null,
+        is_default: savedAddresses.length === 0,
+      }),
+    }).catch(() => {});
+  };
+
   const buildPayload = () => ({
     items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
     giftWrap,
@@ -106,6 +167,7 @@ export default function CheckoutPage() {
     setSubmitting(true);
 
     try {
+      await persistAddressIfNeeded();
       const payload = buildPayload();
 
       if (paymentMethod === 'cod') {
@@ -199,37 +261,64 @@ export default function CheckoutPage() {
                 <MapPin className="h-5 w-5 text-orange-500" /> Saved Addresses
               </h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {savedAddresses.map((addr) => (
-                  <button
-                    type="button"
-                    key={addr.id}
-                    onClick={() =>
-                      setAddress({
-                        full_name: addr.full_name,
-                        phone: addr.phone,
-                        line1: addr.line1,
-                        line2: addr.line2 || '',
-                        city: addr.city,
-                        state: addr.state,
-                        pincode: addr.pincode,
-                      })
-                    }
-                    className="rounded-2xl border border-slate-200 p-3 text-left text-xs hover:border-orange-400 hover:bg-orange-50/50"
-                  >
-                    <span className="font-extrabold text-orange-600">{addr.label}</span>
-                    <p className="mt-1 font-bold text-slate-800">{addr.full_name}</p>
-                    <p className="text-slate-600">
-                      {addr.line1}, {addr.city} - {addr.pincode}
-                    </p>
-                  </button>
-                ))}
+                {savedAddresses.map((addr) => {
+                  const isSelected = selectedAddressId === addr.id;
+                  return (
+                    <button
+                      type="button"
+                      key={addr.id}
+                      onClick={() => {
+                        setSelectedAddressId(addr.id);
+                        setAddress({
+                          label: addr.label || 'Home',
+                          full_name: addr.full_name,
+                          phone: addr.phone,
+                          line1: addr.line1,
+                          line2: addr.line2 || '',
+                          city: addr.city,
+                          state: addr.state,
+                          pincode: addr.pincode,
+                          latitude: addr.latitude ?? null,
+                          longitude: addr.longitude ?? null,
+                        });
+                      }}
+                      className={`rounded-2xl border-2 p-3 text-left text-xs transition ${
+                        isSelected
+                          ? 'border-orange-500 bg-orange-50/70 dark:bg-orange-500/15'
+                          : 'border-slate-200 hover:border-orange-400 dark:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-orange-600">{addr.label}</span>
+                        {isSelected && <CheckCircle2 className="h-4 w-4 text-orange-500" />}
+                      </div>
+                      <p className="mt-1 font-bold text-slate-800 dark:text-white">{addr.full_name}</p>
+                      <p className="text-slate-600 dark:text-slate-300">
+                        {addr.line1}, {addr.city} - {addr.pincode}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* Delivery Address Form */}
           <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">Delivery Details</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
+                Delivery Details
+              </h2>
+              <button
+                type="button"
+                onClick={handleUseLiveLocation}
+                disabled={locating}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-50 px-3.5 py-2 text-xs font-extrabold text-cyan-700 transition hover:bg-cyan-100 disabled:opacity-60 dark:bg-cyan-500/15 dark:text-cyan-300"
+              >
+                <LocateFixed className={`h-4 w-4 ${locating ? 'animate-spin' : ''}`} />
+                {locating ? 'Detecting Location...' : 'Use My Live Location'}
+              </button>
+            </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-extrabold text-slate-600">Full Name *</label>
@@ -303,6 +392,35 @@ export default function CheckoutPage() {
                   onChange={(e) => setAddress({ ...address, state: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
                 />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 sm:col-span-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Save as:</span>
+                  {['Home', 'Work', 'Other'].map((lbl) => (
+                    <button
+                      type="button"
+                      key={lbl}
+                      onClick={() => setAddress({ ...address, label: lbl })}
+                      className={`rounded-lg px-3 py-1 text-xs font-extrabold transition ${
+                        address.label === lbl
+                          ? 'bg-orange-500 text-white'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={saveAddressToAccount}
+                    onChange={(e) => setSaveAddressToAccount(e.target.checked)}
+                    className="h-4 w-4 accent-orange-500"
+                  />
+                  Save this address to my account
+                </label>
               </div>
             </div>
           </div>
