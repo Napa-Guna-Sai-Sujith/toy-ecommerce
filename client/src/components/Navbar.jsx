@@ -164,7 +164,10 @@ export default function Navbar() {
               <ShoppingCart className="h-4 w-4 text-orange-500" />
               <span className="hidden sm:inline">Cart</span>
               {itemCount > 0 && (
-                <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-orange-500 px-1.5 text-xs font-bold text-white">
+                <span
+                  key={itemCount}
+                  className="animate-cart-pop flex h-5 min-w-[20px] items-center justify-center rounded-full bg-orange-500 px-1.5 text-xs font-bold text-white"
+                >
                   {itemCount}
                 </span>
               )}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Heart, ShieldAlert, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Heart, ShieldAlert, ShoppingCart } from 'lucide-react';
 import { apiRequest, formatINR, resolveImageUrl } from '../lib/api';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -10,7 +10,7 @@ import { ErrorBanner, LoadingSpinner } from '../components/States';
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { addItem } = useCart();
+  const { items, addItem } = useCart();
   const { user } = useAuth();
 
   const [product, setProduct] = useState(null);
@@ -91,6 +91,8 @@ export default function ProductDetailPage() {
     ? product.images
     : [''];
   const outOfStock = product.stock <= 0;
+  const cartItem = items.find((i) => i.productId === product.id);
+  const inCartQty = cartItem ? cartItem.quantity : 0;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
@@ -211,11 +213,25 @@ export default function ProductDetailPage() {
               className={`flex flex-1 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold transition ${
                 outOfStock
                   ? 'cursor-not-allowed bg-slate-200 text-slate-500'
-                  : 'bg-orange-500 text-white shadow-lg shadow-orange-200 hover:bg-orange-600'
+                  : addedBanner
+                  ? 'animate-cart-pop bg-emerald-500 text-white shadow-lg shadow-emerald-200'
+                  : 'bg-orange-500 text-white shadow-lg shadow-orange-200 hover:bg-orange-600 active:scale-[0.98]'
               }`}
             >
-              <ShoppingCart className="h-5 w-5" />
-              {outOfStock ? 'Out of Stock' : 'Add to Cart'}
+              {addedBanner ? (
+                <>
+                  <Check className="h-5 w-5" /> Added to Cart!
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="h-5 w-5" />
+                  {outOfStock
+                    ? 'Out of Stock'
+                    : inCartQty > 0
+                    ? `Add More (${inCartQty} in Cart)`
+                    : 'Add to Cart'}
+                </>
+              )}
             </button>
 
             <button
