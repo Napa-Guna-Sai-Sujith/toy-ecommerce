@@ -1,5 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-const SERVER_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
+const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+const API_BASE = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
+const SERVER_ORIGIN = API_BASE.replace(/\/api$/, '');
 
 export function resolveImageUrl(url) {
   if (!url) return 'https://images.unsplash.com/photo-1587654780291-39c9404d746b?auto=format&fit=crop&w=800&q=80';
