@@ -3,19 +3,23 @@ import nodemailer from 'nodemailer';
 let cachedTransporter = null;
 
 export function isSmtpConfigured() {
-  return Boolean(process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim());
+  return Boolean(
+    (process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim()) ||
+      process.env.RESEND_API_KEY?.trim()
+  );
 }
 
 function getTransporter() {
   if (cachedTransporter) return cachedTransporter;
   const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+  const pass = process.env.SMTP_PASS?.trim().replace(/\s+/g, '');
   if (!user || !pass) return null;
 
+  const port = Number(process.env.SMTP_PORT) || 465;
   cachedTransporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: Number(process.env.SMTP_PORT) === 465,
+    port,
+    secure: port === 465,
     pool: true,
     maxConnections: 3,
     connectionTimeout: 8000,
@@ -27,15 +31,33 @@ function getTransporter() {
 }
 
 export async function sendMail({ to, subject, html, text }) {
+  const from = process.env.SMTP_FROM?.trim() || `"WonderToy Store" <${process.env.SMTP_USER || 'no-reply@wondertoy.in'}>`;
   const transporter = getTransporter();
-  if (!transporter) {
-    console.log(`[MAILER - SMTP not configured] To: ${to} | Subject: ${subject}\n${text}`);
-    return { sent: false };
+
+  if (transporter) {
+    try {
+      await transporter.sendMail({ from, to, subject, html, text });
+      return { sent: true };
+    } catch (err) {
+      console.error('[mailer] SMTP failed:', err.message);
+    }
   }
 
-  const from = process.env.SMTP_FROM?.trim() || `"WonderToy Store" <${process.env.SMTP_USER}>`;
-  await transporter.sendMail({ from, to, subject, html, text });
-  return { sent: true };
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (resendKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
+    });
+    if (res.ok) return { sent: true };
+  }
+
+  console.log(`[MAILER - not configured] To: ${to} | Subject: ${subject}\n${text}`);
+  return { sent: false };
 }
 
 export async function sendVerificationEmail(to, name, verifyUrl) {
