@@ -128,9 +128,9 @@ export default function CheckoutPage() {
         body: JSON.stringify(payload),
       });
 
-      const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID;
+      const keyId = orderRes.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID;
       if (!keyId) {
-        throw new Error('VITE_RAZORPAY_KEY_ID is missing in client environment.');
+        throw new Error('Razorpay Key ID is missing.');
       }
 
       const options = {

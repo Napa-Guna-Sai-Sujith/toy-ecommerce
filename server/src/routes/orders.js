@@ -281,6 +281,7 @@ router.post('/create-order', authenticateOptional, async (req, res, next) => {
     }
 
     return res.json({
+      key_id: process.env.RAZORPAY_KEY_ID?.trim(),
       order_id: rzpOrder.id,
       amount: rzpOrder.amount,
       currency: rzpOrder.currency,
