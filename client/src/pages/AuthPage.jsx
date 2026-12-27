@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { KeyRound, LogIn, UserPlus } from 'lucide-react';
+import { KeyRound, LogIn, MailCheck, UserPlus } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { ErrorBanner } from '../components/States';
@@ -9,7 +9,7 @@ const rawApiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').
 const API_BASE = rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`;
 
 export default function AuthPage() {
-  const { login, signup, completeOAuthLogin } = useAuth();
+  const { login, completeOAuthLogin } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirect') || '/';
@@ -20,11 +20,12 @@ export default function AuthPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
 
-  // Reset password state
-  const [resetCode, setResetCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState('');
+  // Email verification & Reset password state
+  const [needsVerifyEmail, setNeedsVerifyEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [message, setMessage] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -32,10 +33,14 @@ export default function AuthPage() {
   useEffect(() => {
     const oauthToken = searchParams.get('token');
     const oauthError = searchParams.get('error');
+    const verifyToken = searchParams.get('verify');
+    const resetParam = searchParams.get('reset');
+
     if (oauthError) {
       setError(oauthError);
       return;
     }
+
     if (oauthToken) {
       setLoading(true);
       completeOAuthLogin(oauthToken)
@@ -48,43 +53,100 @@ export default function AuthPage() {
           setError(err.message || 'Google sign-in failed');
           setLoading(false);
         });
+      return;
+    }
+
+    if (verifyToken) {
+      setLoading(true);
+      setError('');
+      apiRequest(`/auth/verify-email?token=${encodeURIComponent(verifyToken)}`)
+        .then(async (res) => {
+          setMessage(res.message);
+          if (res.token) {
+            const u = await completeOAuthLogin(res.token);
+            navigate(redirectTo !== '/' ? redirectTo : u.role === 'admin' ? '/admin' : '/', {
+              replace: true,
+            });
+          }
+        })
+        .catch((err) => {
+          setError(err.message || 'Verification link is invalid or expired.');
+          setLoading(false);
+        });
+      return;
+    }
+
+    if (resetParam) {
+      setMode('reset');
+      setResetToken(resetParam);
+      setMessage('Enter your new password below to complete your reset.');
     }
   }, [searchParams]);
+
+  const handleResendVerification = async () => {
+    if (!needsVerifyEmail) return;
+    setError('');
+    setMessage('');
+    setPreviewUrl('');
+    setLoading(true);
+    try {
+      const res = await apiRequest('/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email: needsVerifyEmail }),
+      });
+      setMessage(res.message);
+      if (res.previewUrl) setPreviewUrl(res.previewUrl);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
+    setPreviewUrl('');
+    setNeedsVerifyEmail('');
     setLoading(true);
+
     try {
       if (mode === 'login') {
         const u = await login(email, password);
         navigate(redirectTo !== '/' ? redirectTo : u.role === 'admin' ? '/admin' : '/');
       } else if (mode === 'signup') {
-        await signup({ name, email, phone, password });
-        navigate(redirectTo);
+        const res = await apiRequest('/auth/signup', {
+          method: 'POST',
+          body: JSON.stringify({ name, email, phone, password }),
+        });
+        setMessage(res.message);
+        setNeedsVerifyEmail(email);
+        if (res.previewUrl) setPreviewUrl(res.previewUrl);
       } else if (mode === 'reset') {
-        if (!generatedCode && !resetCode) {
+        if (!resetToken) {
           const res = await apiRequest('/auth/forgot-password', {
             method: 'POST',
             body: JSON.stringify({ email }),
           });
           setMessage(res.message);
-          if (res.resetToken) {
-            setGeneratedCode(res.resetToken);
-            setResetCode(res.resetToken);
-          }
+          if (res.previewUrl) setPreviewUrl(res.previewUrl);
         } else {
           const res = await apiRequest('/auth/reset-password', {
             method: 'POST',
-            body: JSON.stringify({ token: resetCode, password: newPassword }),
+            body: JSON.stringify({ token: resetToken, password: newPassword }),
           });
           setMessage(res.message);
+          setResetToken('');
+          setNewPassword('');
           setMode('login');
         }
       }
     } catch (err) {
       setError(err.message || 'Authentication failed');
+      if (err.status === 403 && email) {
+        setNeedsVerifyEmail(email);
+      }
     } finally {
       setLoading(false);
     }
@@ -98,24 +160,47 @@ export default function AuthPage() {
             Please sign in or create an account to continue to checkout.
           </div>
         )}
+
         <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold dark:bg-slate-800">
           <button
-            onClick={() => { setMode('login'); setError(''); setMessage(''); }}
-            className={`rounded-xl py-2.5 ${mode === 'login' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600'}`}
+            onClick={() => {
+              setMode('login');
+              setError('');
+              setMessage('');
+              setPreviewUrl('');
+            }}
+            className={`rounded-xl py-2.5 ${
+              mode === 'login' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
+            }`}
           >
             Login
           </button>
           <button
-            onClick={() => { setMode('signup'); setError(''); setMessage(''); }}
-            className={`rounded-xl py-2.5 ${mode === 'signup' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600'}`}
+            onClick={() => {
+              setMode('signup');
+              setError('');
+              setMessage('');
+              setPreviewUrl('');
+            }}
+            className={`rounded-xl py-2.5 ${
+              mode === 'signup' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
+            }`}
           >
             Sign Up
           </button>
           <button
-            onClick={() => { setMode('reset'); setError(''); setMessage(''); }}
-            className={`rounded-xl py-2.5 ${mode === 'reset' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600'}`}
+            onClick={() => {
+              setMode('reset');
+              setError('');
+              setMessage('');
+              setPreviewUrl('');
+              setResetToken('');
+            }}
+            className={`rounded-xl py-2.5 ${
+              mode === 'reset' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 dark:text-slate-300'
+            }`}
           >
-            Reset
+            Forgot Pass
           </button>
         </div>
 
@@ -124,18 +209,33 @@ export default function AuthPage() {
             ? 'Welcome Back!'
             : mode === 'signup'
             ? 'Create Parent Account'
-            : 'Reset Password'}
+            : resetToken
+            ? 'Set New Password'
+            : 'Forgot Password'}
         </h1>
 
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <ErrorBanner message={error} />
+          {needsVerifyEmail && (
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-orange-600 hover:underline"
+            >
+              <MailCheck className="h-4 w-4" /> Resend verification link to {needsVerifyEmail}
+            </button>
+          )}
           {message && (
-            <div className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800">
-              {message}
-              {generatedCode && (
-                <p className="mt-1">
-                  Demo Reset Code: <span className="font-mono underline">{generatedCode}</span>
-                </p>
+            <div className="rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+              <p>{message}</p>
+              {previewUrl && (
+                <a
+                  href={previewUrl}
+                  className="mt-2 inline-block break-all rounded-lg bg-emerald-600 px-3 py-1.5 text-white hover:bg-emerald-700"
+                >
+                  Open Link Now
+                </a>
               )}
             </div>
           )}
@@ -145,81 +245,70 @@ export default function AuthPage() {
           {mode === 'signup' && (
             <>
               <div>
-                <label className="text-xs font-extrabold text-slate-600">Full Name</label>
+                <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Full Name</label>
                 <input
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
               </div>
               <div>
-                <label className="text-xs font-extrabold text-slate-600">Phone (optional)</label>
+                <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Phone (optional)</label>
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
               </div>
             </>
           )}
 
-          {(mode === 'login' || mode === 'signup' || (mode === 'reset' && !generatedCode)) && (
+          {(mode === 'login' || mode === 'signup' || (mode === 'reset' && !resetToken)) && (
             <div>
-              <label className="text-xs font-extrabold text-slate-600">Email Address</label>
+              <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Email Address</label>
               <input
                 required
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
           )}
 
           {(mode === 'login' || mode === 'signup') && (
             <div>
-              <label className="text-xs font-extrabold text-slate-600">Password</label>
+              <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">Password</label>
               <input
                 required
                 type="password"
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
           )}
 
-          {mode === 'reset' && generatedCode && (
-            <>
-              <div>
-                <label className="text-xs font-extrabold text-slate-600">Reset Code</label>
-                <input
-                  required
-                  value={resetCode}
-                  onChange={(e) => setResetCode(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-extrabold text-slate-600">New Password</label>
-                <input
-                  required
-                  type="password"
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
-                />
-              </div>
-            </>
+          {mode === 'reset' && resetToken && (
+            <div>
+              <label className="text-xs font-extrabold text-slate-600 dark:text-slate-300">New Password</label>
+              <input
+                required
+                type="password"
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3 text-sm font-extrabold text-white shadow-md shadow-orange-200 hover:bg-orange-600 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3 text-sm font-extrabold text-white shadow-md shadow-orange-200 hover:bg-orange-600 disabled:opacity-60 dark:shadow-none"
           >
             {mode === 'login' && <LogIn className="h-4 w-4" />}
             {mode === 'signup' && <UserPlus className="h-4 w-4" />}
@@ -229,10 +318,10 @@ export default function AuthPage() {
               : mode === 'login'
               ? 'Log In'
               : mode === 'signup'
-              ? 'Create Account'
-              : generatedCode
+              ? 'Sign Up & Send Verify Link'
+              : resetToken
               ? 'Update Password'
-              : 'Get Reset Code'}
+              : 'Send Reset Link'}
           </button>
         </form>
 

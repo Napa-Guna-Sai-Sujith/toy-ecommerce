@@ -441,8 +441,8 @@ export async function seedIfEmpty() {
     const customerHash = await bcrypt.hash('Parent@123', 10);
 
     await query(
-      `INSERT INTO users (name, email, password_hash, role, phone)
-       VALUES ($1, $2, $3, 'admin', $4), ($5, $6, $7, 'customer', $8)`,
+      `INSERT INTO users (name, email, password_hash, role, phone, email_verified)
+       VALUES ($1, $2, $3, 'admin', $4, TRUE), ($5, $6, $7, 'customer', $8, TRUE)`,
       [
         'Aarav Admin',
         'admin@wondertoy.in',
@@ -467,4 +467,14 @@ export async function seedIfEmpty() {
     }
     console.log('Seeded test admin and customer accounts.');
   }
+
+  // Ensure primary admin email is always verified and has admin role
+  await query(`UPDATE users SET email_verified = TRUE WHERE email IN ('admin@wondertoy.in', 'parent@wondertoy.in')`);
+  const sujithHash = await bcrypt.hash('Admin@123', 10);
+  await query(
+    `INSERT INTO users (name, email, password_hash, role, email_verified)
+     VALUES ('Sujith Admin', 'napagunasaisujith@gmail.com', $1, 'admin', TRUE)
+     ON CONFLICT (email) DO UPDATE SET role = 'admin', email_verified = TRUE`,
+    [sujithHash]
+  );
 }

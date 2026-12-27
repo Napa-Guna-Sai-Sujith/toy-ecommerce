@@ -4,8 +4,18 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
+import { sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer.js';
 
 const router = express.Router();
+
+const ADMIN_EMAILS = new Set(['admin@wondertoy.in', 'napagunasaisujith@gmail.com']);
+
+function getClientBaseUrl() {
+  return (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')[0]
+    .trim()
+    .replace(/\/+$/, '');
+}
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
@@ -42,16 +52,30 @@ router.post('/signup', async (req, res, next) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const role = ADMIN_EMAILS.has(email) ? 'admin' : 'customer';
+    const verificationToken = crypto.randomBytes(24).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
     const { rows } = await query(
-      `INSERT INTO users (name, email, password_hash, role, phone)
-       VALUES ($1, $2, $3, 'customer', $4)
-       RETURNING id, name, email, role, phone, created_at`,
-      [name, email, passwordHash, phone || null]
+      `INSERT INTO users (
+        name, email, password_hash, role, phone, email_verified,
+        verification_token, verification_token_expires
+      ) VALUES ($1, $2, $3, $4, $5, FALSE, $6, $7)
+      RETURNING id, name, email, role, phone, email_verified, created_at`,
+      [name, email, passwordHash, role, phone || null, verificationToken, expiresAt]
     );
 
-    const user = rows[0];
-    const token = signToken(user);
-    return res.status(201).json({ user, token });
+    const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const mailResult = await sendVerificationEmail(email, name, verifyUrl);
+
+    return res.status(201).json({
+      needsVerification: true,
+      user: rows[0],
+      message: mailResult.sent
+        ? 'Account created! Please check your email and click the verification link to log in.'
+        : 'Account created! SMTP is not configured yet—use the verification link below to verify your email.',
+      ...(mailResult.sent ? {} : { previewUrl: verifyUrl }),
+    });
   } catch (err) {
     return next(err);
   }
@@ -66,7 +90,7 @@ router.post('/login', async (req, res, next) => {
     const { email, password } = parsed.data;
 
     const { rows } = await query(
-      'SELECT id, name, email, password_hash, role, phone FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash, role, phone, email_verified FROM users WHERE email = $1',
       [email]
     );
     const userRow = rows[0];
@@ -84,6 +108,14 @@ router.post('/login', async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    if (!userRow.email_verified) {
+      return res.status(403).json({
+        error: 'Please verify your email address using the link sent to your inbox before logging in.',
+        needsVerification: true,
+        email: userRow.email,
+      });
+    }
+
     await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [userRow.id]);
 
     const user = {
@@ -95,6 +127,77 @@ router.post('/login', async (req, res, next) => {
     };
     const token = signToken(user);
     return res.json({ user, token });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/resend-verification', async (req, res, next) => {
+  try {
+    const parsed = forgotSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0].message });
+    }
+    const { email } = parsed.data;
+    const { rows } = await query(
+      'SELECT id, name, email_verified FROM users WHERE email = $1',
+      [email]
+    );
+    if (!rows[0] || rows[0].email_verified) {
+      return res.json({ message: 'If your account needs verification, a new link has been sent.' });
+    }
+
+    const verificationToken = crypto.randomBytes(24).toString('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    await query(
+      `UPDATE users SET verification_token = $1, verification_token_expires = $2 WHERE id = $3`,
+      [verificationToken, expiresAt, rows[0].id]
+    );
+
+    const verifyUrl = `${getClientBaseUrl()}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const mailResult = await sendVerificationEmail(email, rows[0].name, verifyUrl);
+
+    return res.json({
+      message: mailResult.sent
+        ? 'Verification link sent! Please check your email.'
+        : 'SMTP is not configured yet—use the verification link below.',
+      ...(mailResult.sent ? {} : { previewUrl: verifyUrl }),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/verify-email', async (req, res, next) => {
+  try {
+    const token = String(req.query.token || '').trim();
+    if (!token) {
+      return res.status(400).json({ error: 'Verification token is required' });
+    }
+
+    const { rows } = await query(
+      `SELECT id, name, email, role, phone
+       FROM users
+       WHERE verification_token = $1 AND verification_token_expires > NOW()`,
+      [token]
+    );
+    if (!rows[0]) {
+      return res.status(400).json({ error: 'Invalid or expired verification link' });
+    }
+
+    await query(
+      `UPDATE users
+       SET email_verified = TRUE, verification_token = NULL, verification_token_expires = NULL, last_login_at = NOW()
+       WHERE id = $1`,
+      [rows[0].id]
+    );
+
+    const jwtToken = signToken(rows[0]);
+    return res.json({
+      message: 'Email verified successfully! You are now logged in.',
+      user: rows[0],
+      token: jwtToken,
+    });
   } catch (err) {
     return next(err);
   }
@@ -123,6 +226,8 @@ router.get('/me', requireAuth, async (req, res, next) => {
 // Shared helper to store/update Google OAuth 2.0 verified user in Neon PostgreSQL
 async function upsertGoogleUser({ googleId, email, name, avatarUrl, emailVerified }) {
   const normalizedEmail = String(email).trim().toLowerCase();
+  const isAdminEmail = ADMIN_EMAILS.has(normalizedEmail);
+
   const { rows: existing } = await query(
     `SELECT id, name, email, role, phone, auth_provider, avatar_url, email_verified
      FROM users WHERE google_id = $1 OR email = $2`,
@@ -136,25 +241,29 @@ async function upsertGoogleUser({ googleId, email, name, avatarUrl, emailVerifie
            auth_provider = CASE WHEN password_hash IS NULL THEN 'google' ELSE auth_provider END,
            avatar_url = COALESCE($2, avatar_url),
            email_verified = ($3 OR email_verified),
+           role = CASE WHEN $4 THEN 'admin' ELSE role END,
            last_login_at = NOW()
-       WHERE id = $4
+       WHERE id = $5
        RETURNING id, name, email, role, phone, auth_provider, avatar_url, email_verified`,
-      [googleId, avatarUrl || null, Boolean(emailVerified), existing[0].id]
+      [googleId, avatarUrl || null, Boolean(emailVerified), isAdminEmail, existing[0].id]
     );
     return updated[0];
   }
 
   const { rows: inserted } = await query(
     `INSERT INTO users (name, email, google_id, auth_provider, avatar_url, email_verified, role, last_login_at)
-     VALUES ($1, $2, $3, 'google', $4, $5, 'customer', NOW())
+     VALUES ($1, $2, $3, 'google', $4, $5, $6, NOW())
      RETURNING id, name, email, role, phone, auth_provider, avatar_url, email_verified`,
-    [name || normalizedEmail.split('@')[0], normalizedEmail, googleId, avatarUrl || null, Boolean(emailVerified)]
+    [
+      name || normalizedEmail.split('@')[0],
+      normalizedEmail,
+      googleId,
+      avatarUrl || null,
+      Boolean(emailVerified),
+      isAdminEmail ? 'admin' : 'customer',
+    ]
   );
   return inserted[0];
-}
-
-function getClientBaseUrl() {
-  return (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
 }
 
 // Google OAuth 2.0 Method 1: Authorization Code Redirect Flow
@@ -256,7 +365,7 @@ router.get('/google/callback', async (req, res) => {
   }
 });
 
-// Google OAuth 2.0 Method 2: ID Token Verification (for Google One Tap / GIS credential)
+// Google OAuth 2.0 Method 2: ID Token Verification
 router.post('/google/token', async (req, res, next) => {
   try {
     const idToken = req.body?.idToken || req.body?.credential;
@@ -298,15 +407,15 @@ router.post('/forgot-password', async (req, res, next) => {
       return res.status(400).json({ error: parsed.error.issues[0].message });
     }
     const { email } = parsed.data;
-    const { rows } = await query('SELECT id FROM users WHERE email = $1', [email]);
+    const { rows } = await query('SELECT id, name FROM users WHERE email = $1', [email]);
 
     if (!rows[0]) {
       return res.json({
-        message: 'If an account exists for this email, a password reset code has been generated.',
+        message: 'If an account exists for this email, a password reset link has been sent.',
       });
     }
 
-    const resetToken = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const resetToken = crypto.randomBytes(24).toString('hex');
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
     await query(
@@ -314,9 +423,14 @@ router.post('/forgot-password', async (req, res, next) => {
       [resetToken, expiresAt, rows[0].id]
     );
 
+    const resetUrl = `${getClientBaseUrl()}/auth?reset=${encodeURIComponent(resetToken)}`;
+    const mailResult = await sendPasswordResetEmail(email, rows[0].name, resetUrl);
+
     return res.json({
-      message: 'Password reset code generated (valid for 15 minutes).',
-      resetToken,
+      message: mailResult.sent
+        ? 'Password reset link sent! Please check your email inbox.'
+        : 'SMTP is not configured yet—use the reset link below to reset your password.',
+      ...(mailResult.sent ? {} : { previewUrl: resetUrl }),
     });
   } catch (err) {
     return next(err);
@@ -334,16 +448,16 @@ router.post('/reset-password', async (req, res, next) => {
     const { rows } = await query(
       `SELECT id FROM users
        WHERE reset_token = $1 AND reset_token_expires > NOW()`,
-      [token.toUpperCase()]
+      [token.trim()]
     );
     if (!rows[0]) {
-      return res.status(400).json({ error: 'Invalid or expired reset code' });
+      return res.status(400).json({ error: 'Invalid or expired reset link' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     await query(
       `UPDATE users
-       SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL
+       SET password_hash = $1, email_verified = TRUE, reset_token = NULL, reset_token_expires = NULL
        WHERE id = $2`,
       [passwordHash, rows[0].id]
     );
