@@ -11,6 +11,7 @@ import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import OrderConfirmationPage from './pages/OrderConfirmationPage';
 import AuthPage from './pages/AuthPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 import AccountPage from './pages/AccountPage';
 import AdminPage from './pages/AdminPage';
 
@@ -31,6 +32,7 @@ export default function App() {
                   <Route path="/checkout" element={<CheckoutPage />} />
                   <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmationPage />} />
                   <Route path="/auth" element={<AuthPage />} />
+                  <Route path="/verify-email" element={<VerifyEmailPage />} />
                   <Route path="/account" element={<AccountPage />} />
                   <Route path="/admin" element={<AdminPage />} />
                 </Routes>

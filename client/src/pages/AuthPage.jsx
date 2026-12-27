@@ -144,10 +144,13 @@ export default function AuthPage() {
           method: 'POST',
           body: JSON.stringify({ name, email, phone, password }),
         });
-        setMessage(res.message);
-        setNeedsVerifyEmail(email);
-        if (res.pollToken) setPollToken(res.pollToken);
-        if (res.previewUrl) setPreviewUrl(res.previewUrl);
+        if (res.pollToken) sessionStorage.setItem('wt_poll_token', res.pollToken);
+        if (res.previewUrl) sessionStorage.setItem('wt_verify_preview', res.previewUrl);
+        else sessionStorage.removeItem('wt_verify_preview');
+        navigate(
+          `/verify-email?email=${encodeURIComponent(email)}&redirect=${encodeURIComponent(redirectTo)}`
+        );
+        return;
       } else if (mode === 'reset') {
         if (!resetToken) {
           const res = await apiRequest('/auth/forgot-password', {

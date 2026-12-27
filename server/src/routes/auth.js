@@ -78,7 +78,7 @@ router.post('/signup', async (req, res, next) => {
       [name, email, passwordHash, role, phone || null, verificationToken, expiresAt]
     );
 
-    const verifyUrl = `${getClientBaseUrl(req)}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const verifyUrl = `${getClientBaseUrl(req)}/verify-email?token=${encodeURIComponent(verificationToken)}`;
     const mailResult = await sendVerificationEmail(email, name, verifyUrl);
 
     return res.status(201).json({
@@ -168,7 +168,7 @@ router.post('/resend-verification', async (req, res, next) => {
       [verificationToken, expiresAt, rows[0].id]
     );
 
-    const verifyUrl = `${getClientBaseUrl(req)}/auth?verify=${encodeURIComponent(verificationToken)}`;
+    const verifyUrl = `${getClientBaseUrl(req)}/verify-email?token=${encodeURIComponent(verificationToken)}`;
     const mailResult = await sendVerificationEmail(email, rows[0].name, verifyUrl);
 
     return res.json({
