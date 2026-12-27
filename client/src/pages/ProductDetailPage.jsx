@@ -142,12 +142,12 @@ export default function ProductDetailPage() {
             </span>
           </div>
 
-          <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 sm:text-4xl">
+          <h1 className="mt-3 font-display text-3xl font-bold text-slate-900 dark:text-white sm:text-4xl">
             {product.name}
           </h1>
 
           <div className="mt-4 flex items-baseline gap-3">
-            <span className="text-3xl font-extrabold text-slate-900">
+            <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
               {formatINR(product.price)}
             </span>
             {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (
@@ -174,7 +174,7 @@ export default function ProductDetailPage() {
             )}
           </div>
 
-          <p className="mt-5 text-base leading-relaxed text-slate-600">{product.description}</p>
+          <p className="mt-5 text-base leading-relaxed text-slate-600 dark:text-slate-300">{product.description}</p>
 
           {/* Safety Note */}
           <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -247,7 +247,7 @@ export default function ProductDetailPage() {
       {/* Related Toys */}
       {related.length > 0 && (
         <section className="mt-14">
-          <h2 className="font-display text-2xl font-bold text-slate-900">
+          <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
             More {product.category_name} Toys
           </h2>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">

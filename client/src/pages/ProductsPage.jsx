@@ -128,9 +128,9 @@ export default function ProductsPage() {
       {/* Filter & Search Bar */}
       <form
         onSubmit={applyFilters}
-        className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6"
+        className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-2 lg:grid-cols-6"
       >
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 lg:col-span-2">
+        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800 lg:col-span-2">
           <Search className="h-4 w-4 text-orange-500" />
           <input
             type="text"
@@ -144,7 +144,7 @@ export default function ProductsPage() {
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none"
+          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           <option value="all">All Categories</option>
           {categories.map((c) => (
@@ -157,7 +157,7 @@ export default function ProductsPage() {
         <select
           value={ageGroup}
           onChange={(e) => setAgeGroup(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none"
+          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           {AGE_GROUPS.map((age) => (
             <option key={age} value={age}>
@@ -169,7 +169,7 @@ export default function ProductsPage() {
         <select
           value={maxPrice}
           onChange={(e) => setMaxPrice(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none"
+          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           <option value="">Any Price</option>
           <option value="599">Under ₹599</option>
@@ -182,7 +182,7 @@ export default function ProductsPage() {
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
           >
             <option value="newest">Newest</option>
             <option value="price_asc">Price: Low to High</option>
@@ -200,8 +200,8 @@ export default function ProductsPage() {
       </form>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="font-bold text-slate-600">
-          Showing <span className="text-slate-900">{products.length}</span> toys
+        <p className="font-bold text-slate-600 dark:text-slate-300">
+          Showing <span className="text-slate-900 dark:text-white">{products.length}</span> toys
         </p>
         {(search || category !== 'all' || ageGroup !== 'all' || maxPrice) && (
           <button

@@ -10,7 +10,7 @@ export default function ToyCard({ product, isWishlisted = false, onToggleWishlis
   const lowStock = product.stock > 0 && product.stock <= 5;
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-orange-100/60">
+    <div className="group flex flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl hover:shadow-orange-100/60 dark:border-slate-800 dark:bg-slate-900 dark:hover:shadow-none">
       <div className="relative aspect-[4/3] overflow-hidden bg-amber-50">
         <Link to={`/products/${product.slug}`} className="block h-full w-full">
           <img
@@ -59,13 +59,13 @@ export default function ToyCard({ product, isWishlisted = false, onToggleWishlis
         </span>
         <Link
           to={`/products/${product.slug}`}
-          className="mt-1 line-clamp-2 font-display text-base font-bold text-slate-900 hover:text-orange-600"
+          className="mt-1 line-clamp-2 font-display text-base font-bold text-slate-900 hover:text-orange-600 dark:text-white dark:hover:text-orange-400"
         >
           {product.name}
         </Link>
 
         <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-lg font-extrabold text-slate-900">
+          <span className="text-lg font-extrabold text-slate-900 dark:text-white">
             {formatINR(product.price)}
           </span>
           {product.compare_at_price && Number(product.compare_at_price) > Number(product.price) && (

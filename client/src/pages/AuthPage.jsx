@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, LogIn, UserPlus } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,8 @@ import { ErrorBanner } from '../components/States';
 export default function AuthPage() {
   const { login, signup } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirect') || '/';
 
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset'
   const [name, setName] = useState('');
@@ -32,10 +34,10 @@ export default function AuthPage() {
     try {
       if (mode === 'login') {
         const u = await login(email, password);
-        navigate(u.role === 'admin' ? '/admin' : '/');
+        navigate(redirectTo !== '/' ? redirectTo : u.role === 'admin' ? '/admin' : '/');
       } else if (mode === 'signup') {
         await signup({ name, email, phone, password });
-        navigate('/');
+        navigate(redirectTo);
       } else if (mode === 'reset') {
         if (!generatedCode && !resetCode) {
           const res = await apiRequest('/auth/forgot-password', {
@@ -65,8 +67,13 @@ export default function AuthPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12">
-      <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-lg">
-        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold">
+      <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-lg dark:border-slate-800 dark:bg-slate-900">
+        {redirectTo === '/checkout' && (
+          <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-2.5 text-xs font-extrabold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+            Please sign in or create an account to continue to checkout.
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 text-xs font-extrabold dark:bg-slate-800">
           <button
             onClick={() => { setMode('login'); setError(''); setMessage(''); }}
             className={`rounded-xl py-2.5 ${mode === 'login' ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600'}`}
@@ -87,7 +94,7 @@ export default function AuthPage() {
           </button>
         </div>
 
-        <h1 className="mt-6 font-display text-2xl font-bold text-slate-900">
+        <h1 className="mt-6 font-display text-2xl font-bold text-slate-900 dark:text-white">
           {mode === 'login'
             ? 'Welcome Back!'
             : mode === 'signup'

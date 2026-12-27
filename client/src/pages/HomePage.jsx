@@ -92,17 +92,17 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero Banner (Warm peach split 2-column layout) */}
-      <section className="relative bg-[#FFF2E8] pb-20 pt-10 md:pb-24 md:pt-14">
+      <section className="relative bg-[#FFF2E8] pb-20 pt-10 dark:bg-slate-900 md:pb-24 md:pt-14">
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 md:grid-cols-2">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-orange-600">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-100 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:bg-orange-500/20 dark:text-orange-300">
               <Sparkles className="h-3.5 w-3.5" /> Curated Playtime Magic
             </span>
-            <h1 className="mt-4 font-display text-4xl font-bold leading-tight text-slate-900 sm:text-5xl">
+            <h1 className="mt-4 font-display text-4xl font-bold leading-tight text-slate-900 dark:text-white sm:text-5xl">
               Joyful Toys for Every{' '}
               <span className="text-orange-500">Little Explorer!</span>
             </h1>
-            <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-600">
+            <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-600 dark:text-slate-300">
               Discover safe, screen-free wooden blocks, STEM science kits, cuddly plush friends,
               and family board games — delivered across India with optional gift wrapping.
             </p>
@@ -148,23 +148,23 @@ export default function HomePage() {
         <div className="mx-auto mt-10 max-w-5xl px-4 md:mt-0 md:translate-y-12">
           <form
             onSubmit={handleSearchSubmit}
-            className="grid gap-3 rounded-2xl border border-orange-100 bg-white p-3 shadow-xl shadow-orange-950/10 sm:grid-cols-2 md:grid-cols-4 md:items-center"
+            className="grid gap-3 rounded-2xl border border-orange-100 bg-white p-3 shadow-xl shadow-orange-950/10 dark:border-slate-700 dark:bg-slate-800 sm:grid-cols-2 md:grid-cols-4 md:items-center"
           >
-            <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
+            <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
               <Search className="h-4 w-4 shrink-0 text-orange-500" />
               <input
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="Search toys (e.g. blocks, drone)"
-                className="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:text-slate-400"
+                className="w-full bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:text-slate-400 dark:text-white"
               />
             </div>
 
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none"
+              className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none dark:bg-slate-900 dark:text-slate-200"
             >
               <option value="all">All Categories</option>
               {categories.map((c) => (
@@ -177,7 +177,7 @@ export default function HomePage() {
             <select
               value={selectedAge}
               onChange={(e) => setSelectedAge(e.target.value)}
-              className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none"
+              className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none dark:bg-slate-900 dark:text-slate-200"
             >
               <option value="all">Any Age Group</option>
               {AGE_GROUPS.map((age) => (
@@ -210,7 +210,7 @@ export default function HomePage() {
                 <span className="text-xs font-extrabold uppercase tracking-widest text-orange-500">
                   Shop by Interest
                 </span>
-                <h2 className="mt-1 font-display text-3xl font-bold text-slate-900">
+                <h2 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
                   Explore Toy Categories
                 </h2>
               </div>
@@ -287,7 +287,7 @@ export default function HomePage() {
                   <span className="text-xs font-extrabold uppercase tracking-widest text-orange-500">
                     Parent Favorites
                   </span>
-                  <h2 className="mt-1 font-display text-3xl font-bold text-slate-900">
+                  <h2 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
                     Featured Toys
                   </h2>
                 </div>
@@ -318,7 +318,7 @@ export default function HomePage() {
                   <span className="text-xs font-extrabold uppercase tracking-widest text-cyan-600">
                     Just Landed
                   </span>
-                  <h2 className="mt-1 font-display text-3xl font-bold text-slate-900">
+                  <h2 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
                     New Arrivals
                   </h2>
                 </div>

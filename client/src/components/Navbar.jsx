@@ -5,19 +5,23 @@ import {
   Heart,
   LogOut,
   Menu,
+  Moon,
   Phone,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Sun,
   User,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useTheme } from '../context/ThemeContext';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { itemCount } = useCart();
+  const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -30,8 +34,8 @@ export default function Navbar() {
   const navLinkClass = ({ isActive }) =>
     `px-3 py-2 rounded-xl text-sm font-bold transition ${
       isActive
-        ? 'bg-orange-50 text-orange-600'
-        : 'text-slate-700 hover:bg-orange-50 hover:text-orange-600'
+        ? 'bg-orange-50 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400'
+        : 'text-slate-700 hover:bg-orange-50 hover:text-orange-600 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-orange-400'
     }`;
 
   return (
@@ -82,17 +86,17 @@ export default function Navbar() {
       </div>
 
       {/* Main Navigation Menu */}
-      <div className="border-b border-orange-100 bg-white/95 backdrop-blur">
+      <div className="border-b border-orange-100 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 font-display text-xl font-bold text-white shadow-md shadow-orange-200">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 font-display text-xl font-bold text-white shadow-md shadow-orange-200 dark:shadow-none">
               W
             </div>
             <div>
-              <span className="font-display block text-xl font-bold leading-none text-slate-900">
+              <span className="font-display block text-xl font-bold leading-none text-slate-900 dark:text-white">
                 Wonder<span className="text-orange-500">Toy</span>
               </span>
-              <span className="block text-[10px] font-extrabold tracking-widest text-cyan-600">
+              <span className="block text-[10px] font-extrabold tracking-widest text-cyan-600 dark:text-cyan-400">
                 PLAY • LEARN • GROW
               </span>
             </div>
@@ -107,19 +111,19 @@ export default function Navbar() {
             </NavLink>
             <NavLink
               to="/products?category=building-blocks"
-              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600"
+              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Blocks
             </NavLink>
             <NavLink
               to="/products?category=stem-learning"
-              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600"
+              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               STEM Kits
             </NavLink>
             <NavLink
               to="/products?category=plush-soft-toys"
-              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600"
+              className="rounded-xl px-3 py-2 text-sm font-bold text-slate-700 hover:bg-orange-50 hover:text-orange-600 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Plush Toys
             </NavLink>
@@ -134,6 +138,15 @@ export default function Navbar() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle Light/Dark Mode"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 transition hover:bg-orange-50 hover:text-orange-600 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
             {user && (
               <Link
                 to="/account?tab=wishlist"
@@ -187,15 +200,15 @@ export default function Navbar() {
         </div>
 
         {mobileOpen && (
-          <div className="border-t border-slate-100 bg-white px-4 py-4 md:hidden">
+          <div className="border-t border-slate-100 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-900 md:hidden">
             <div className="flex flex-col gap-2">
-              <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50">
+              <Link to="/" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50 dark:text-slate-200 dark:hover:bg-slate-800">
                 Home
               </Link>
-              <Link to="/products" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50">
+              <Link to="/products" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50 dark:text-slate-200 dark:hover:bg-slate-800">
                 All Toys
               </Link>
-              <Link to="/cart" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50">
+              <Link to="/cart" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-2 font-bold text-slate-700 hover:bg-orange-50 dark:text-slate-200 dark:hover:bg-slate-800">
                 Cart ({itemCount})
               </Link>
               {user ? (

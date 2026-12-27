@@ -7,9 +7,15 @@ import { useCart } from '../context/CartContext';
 import { EmptyState, ErrorBanner } from '../components/States';
 
 export default function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { items, clearCart } = useCart();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/auth?redirect=/checkout', { replace: true });
+    }
+  }, [authLoading, user, navigate]);
 
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
@@ -179,7 +185,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
-      <h1 className="font-display text-3xl font-bold text-slate-900">Checkout</h1>
+      <h1 className="font-display text-3xl font-bold text-slate-900 dark:text-white">Checkout</h1>
       <div className="mt-4">
         <ErrorBanner message={error} />
       </div>
@@ -222,8 +228,8 @@ export default function CheckoutPage() {
           )}
 
           {/* Delivery Address Form */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-display text-xl font-bold text-slate-900">Delivery Details</h2>
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">Delivery Details</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-extrabold text-slate-600">Full Name *</label>
@@ -336,8 +342,8 @@ export default function CheckoutPage() {
           </div>
 
           {/* Payment Method */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="font-display text-xl font-bold text-slate-900">Payment Method</h2>
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">Payment Method</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label
                 className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition ${
@@ -391,8 +397,8 @@ export default function CheckoutPage() {
         </div>
 
         {/* Server-Calculated Order Summary */}
-        <div className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="font-display text-xl font-bold text-slate-900">Order Summary</h2>
+        <div className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">Order Summary</h2>
           <div className="mt-4 space-y-2.5 border-b border-slate-100 pb-4 text-sm">
             {items.map((item) => (
               <div key={item.productId} className="flex justify-between gap-2">
