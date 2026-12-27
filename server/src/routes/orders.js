@@ -35,8 +35,8 @@ const checkoutPayloadSchema = z.object({
 });
 
 function getRazorpayClient() {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
   if (!keyId || !keySecret) {
     const err = new Error('Razorpay credentials are not configured on the server');
     err.statusCode = 401;
@@ -308,7 +308,7 @@ router.post('/verify-payment', authenticateOptional, async (req, res, next) => {
       return res.status(400).json({ error: 'Missing Razorpay payment verification fields' });
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!keySecret) {
       return res.status(401).json({ error: 'Razorpay secret key is not configured' });
     }
