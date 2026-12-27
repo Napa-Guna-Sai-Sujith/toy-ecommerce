@@ -45,15 +45,18 @@ export async function sendMail({ to, subject, html, text }) {
 
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
+    const resendFrom = process.env.RESEND_FROM?.trim() || 'WonderToy Store <onboarding@resend.dev>';
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${resendKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ from, to: [to], subject, html, text }),
+      body: JSON.stringify({ from: resendFrom, to: [to], subject, html, text }),
     });
     if (res.ok) return { sent: true };
+    const errBody = await res.text().catch(() => '');
+    console.error('[mailer] Resend failed:', res.status, errBody);
   }
 
   console.log(`[MAILER - not configured] To: ${to} | Subject: ${subject}\n${text}`);
