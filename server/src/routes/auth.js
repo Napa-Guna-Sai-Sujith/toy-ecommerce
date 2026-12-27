@@ -5,7 +5,6 @@ import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { query } from '../db.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
-import { isSmtpConfigured, sendPasswordResetEmail, sendVerificationEmail } from '../utils/mailer.js';
 
 const router = express.Router();
 
@@ -66,30 +65,17 @@ router.post('/signup', async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
     const role = ADMIN_EMAILS.has(email) ? 'admin' : 'customer';
-    const verificationToken = crypto.randomBytes(24).toString('hex');
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     const { rows } = await query(
-      `INSERT INTO users (
-        name, email, password_hash, role, phone, email_verified,
-        verification_token, verification_token_expires
-      ) VALUES ($1, $2, $3, $4, $5, FALSE, $6, $7)
-      RETURNING id, name, email, role, phone, email_verified, created_at`,
-      [name, email, passwordHash, role, phone || null, verificationToken, expiresAt]
+      `INSERT INTO users (name, email, password_hash, role, phone, email_verified)
+       VALUES ($1, $2, $3, $4, $5, TRUE)
+       RETURNING id, name, email, role, phone, created_at`,
+      [name, email, passwordHash, role, phone || null]
     );
 
-    const verifyUrl = `${getClientBaseUrl(req)}/verify-email?token=${encodeURIComponent(verificationToken)}`;
-    const mailResult = await sendVerificationEmail(email, name, verifyUrl);
-
-    return res.status(201).json({
-      needsVerification: true,
-      pollToken: signPollToken(email),
-      user: rows[0],
-      message: mailResult.sent
-        ? 'Account created! Please check your email and click the verification link to log in.'
-        : 'Account created! Email delivery failed on server—click the verification link below to verify now.',
-      ...(mailResult.sent ? {} : { previewUrl: verifyUrl }),
-    });
+    const user = rows[0];
+    const token = signToken(user);
+    return res.status(201).json({ user, token });
   } catch (err) {
     return next(err);
   }
@@ -120,14 +106,6 @@ router.post('/login', async (req, res, next) => {
     const match = await bcrypt.compare(password, userRow.password_hash);
     if (!match) {
       return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    if (!userRow.email_verified) {
-      return res.status(403).json({
-        error: 'Please verify your email address using the link sent to your inbox before logging in.',
-        needsVerification: true,
-        email: userRow.email,
-      });
     }
 
     await query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [userRow.id]);
@@ -467,7 +445,7 @@ router.post('/forgot-password', async (req, res, next) => {
       });
     }
 
-    const resetToken = crypto.randomBytes(24).toString('hex');
+    const resetToken = crypto.randomBytes(4).toString('hex').toUpperCase();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
     await query(
@@ -475,14 +453,9 @@ router.post('/forgot-password', async (req, res, next) => {
       [resetToken, expiresAt, rows[0].id]
     );
 
-    const resetUrl = `${getClientBaseUrl(req)}/auth?reset=${encodeURIComponent(resetToken)}`;
-    const mailResult = await sendPasswordResetEmail(email, rows[0].name, resetUrl);
-
     return res.json({
-      message: mailResult.sent
-        ? 'Password reset link sent! Please check your email inbox.'
-        : 'Email delivery failed on server—click the reset link below to reset your password.',
-      ...(mailResult.sent ? {} : { previewUrl: resetUrl }),
+      message: 'Password reset code generated (valid for 15 minutes).',
+      resetToken,
     });
   } catch (err) {
     return next(err);
@@ -500,7 +473,7 @@ router.post('/reset-password', async (req, res, next) => {
     const { rows } = await query(
       `SELECT id FROM users
        WHERE reset_token = $1 AND reset_token_expires > NOW()`,
-      [token.trim()]
+      [token.trim().toUpperCase()]
     );
     if (!rows[0]) {
       return res.status(400).json({ error: 'Invalid or expired reset link' });
