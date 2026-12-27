@@ -37,6 +37,15 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 
+app.get('/', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'wondertoy-api',
+    health: '/api/health',
+    products: '/api/products',
+  });
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
